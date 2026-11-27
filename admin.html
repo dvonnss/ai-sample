@@ -1,11 +1,12 @@
 <!DOCTYPE html>
+<!-- 2026-11-27 rev.2 — 맨 위에 [회원] [신청자] 탭 추가 · 로그인하면 [회원] 탭이 먼저 열림 · 회원 탭: 총 회원 수 + 번호/로그인 종류/닉네임/가입일/최근 로그인 (최근 가입이 맨 위 · 닉네임 없으면 "가입 중" · 보기만) · 신청자 탭은 기존 그대로 · 각 탭은 처음 열 때 목록을 불러옴 -->
 <!-- 2026-11-27 rev.1 — 관리자 페이지 처음 만듦 (비밀번호 잠금 · 신청자 목록 · 총 인원 · 수정 팝업 · 삭제 확인 · 서버 /api/admin과 짝) -->
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>rev.1 관리자 페이지 — 신청자 목록·수정·삭제</title>
+<title>rev.2 관리자 페이지 — 회원·신청자 탭</title>
 <!-- 글꼴: 메인 페이지와 같은 Pretendard -->
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <style>
@@ -82,6 +83,20 @@
   .total strong { font-size: 28px; font-weight: 800; background: linear-gradient(transparent 60%, var(--lime) 60%); padding: 0 2px; }
   .page-message { color: var(--red); font-weight: 600; margin-bottom: 12px; min-height: 0; }
 
+  /* rev.2: 탭 ([회원] [신청자]) */
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin-bottom: 20px; }
+  .tab {
+    font: inherit; font-size: 16px; font-weight: 700; color: var(--ink-soft);
+    background: transparent; border: 0; cursor: pointer;
+    padding: 12px 18px; margin-bottom: -2px; border-bottom: 3px solid transparent;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--lime-dark); }
+  .tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  /* rev.2: 회원 표 */
+  table.members-table { min-width: 640px; }
+  .pending { color: #999; font-weight: 600; }
+
   /* 표: 휴대폰에서는 옆으로 밀어서 봄 */
   .table-box { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 880px; }
@@ -139,6 +154,32 @@
 
   <main class="admin-main">
     <div class="wrap">
+      <!-- rev.2: 탭 -->
+      <div class="tabs" role="tablist" aria-label="관리 메뉴">
+        <button type="button" class="tab" role="tab" id="tab-members" aria-controls="panel-members" aria-selected="true">회원</button>
+        <button type="button" class="tab" role="tab" id="tab-applicants" aria-controls="panel-applicants" aria-selected="false">신청자</button>
+      </div>
+
+      <!-- rev.2: [회원] 탭 (보기만) -->
+      <section id="panel-members" role="tabpanel" aria-labelledby="tab-members">
+        <div class="summary">
+          <p class="total">총 회원 <strong id="member-total-count">0</strong>명</p>
+        </div>
+        <p class="page-message" id="member-message" role="alert"></p>
+        <div class="table-box">
+          <table class="members-table">
+            <thead>
+              <tr><th>번호</th><th>로그인 종류</th><th>닉네임</th><th>가입일</th><th>최근 로그인</th></tr>
+            </thead>
+            <tbody id="member-rows">
+              <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- [신청자] 탭 (기존 화면 그대로) -->
+      <section id="panel-applicants" role="tabpanel" aria-labelledby="tab-applicants" hidden>
       <!-- 총 신청 인원 -->
       <div class="summary">
         <p class="total">총 신청 인원 <strong id="total-count">0</strong>명</p>
@@ -159,6 +200,7 @@
           </tbody>
         </table>
       </div>
+      </section>
     </div>
   </main>
 </div>
@@ -256,13 +298,13 @@
     }
 
     // ----- 서버에 요청 보내기 (답은 { status, result }) -----
-    function callApi(method, body) {
+    function callApi(method, body, query) {
       var headers = { 'Content-Type': 'application/json' };
       var token = getToken();
       if (token) headers.Authorization = 'Bearer ' + token;
       var options = { method: method, headers: headers };
       if (body) options.body = JSON.stringify(body);
-      return fetch(API_URL, options).then(function (response) {
+      return fetch(API_URL + (query || ''), options).then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (result) {
           return { status: response.status, result: result };
         });
@@ -287,7 +329,81 @@
     function showAdmin() {
       lockScreen.hidden = true;
       adminScreen.hidden = false;
-      loadApplicants();
+      loadedTabs = {};
+      selectTab('members'); // rev.2: 로그인하면 [회원] 탭부터
+    }
+
+    // ----- rev.2: 탭 전환 (각 탭은 처음 열 때만 목록을 불러옴) -----
+    var TABS = {
+      members: { button: document.getElementById('tab-members'), panel: document.getElementById('panel-members'), load: function () { loadMembers(); } },
+      applicants: { button: document.getElementById('tab-applicants'), panel: document.getElementById('panel-applicants'), load: function () { loadApplicants(); } }
+    };
+    var loadedTabs = {};
+    function selectTab(name) {
+      Object.keys(TABS).forEach(function (key) {
+        var active = key === name;
+        TABS[key].button.setAttribute('aria-selected', active ? 'true' : 'false');
+        TABS[key].button.tabIndex = active ? 0 : -1;
+        TABS[key].panel.hidden = !active;
+      });
+      if (!loadedTabs[name]) { loadedTabs[name] = true; TABS[name].load(); }
+    }
+    Object.keys(TABS).forEach(function (key) {
+      TABS[key].button.addEventListener('click', function () { selectTab(key); });
+    });
+    // 키보드 ← → 로 탭 이동
+    document.querySelector('.tabs').addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      var next = TABS.members.button.getAttribute('aria-selected') === 'true' ? 'applicants' : 'members';
+      selectTab(next);
+      TABS[next].button.focus();
+    });
+
+    // ----- rev.2: 회원 목록 불러오기 · 그리기 (보기만) -----
+    var PROVIDER_NAMES = { kakao: '카카오', naver: '네이버', google: '구글' };
+    var memberRowsEl = document.getElementById('member-rows');
+    var memberTotalEl = document.getElementById('member-total-count');
+    var memberMessage = document.getElementById('member-message');
+
+    function loadMembers() {
+      memberMessage.textContent = '';
+      callApi('GET', null, '?type=members')
+        .then(function (res) {
+          if (res.status === 401) return handleUnauthorized();
+          if (res.status !== 200 || !res.result.ok) {
+            loadedTabs.members = false; // 다시 누르면 다시 시도
+            memberMessage.textContent = '회원 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+            return;
+          }
+          memberTotalEl.textContent = String(res.result.total || 0);
+          renderMembers(Array.isArray(res.result.members) ? res.result.members : []);
+        })
+        .catch(function () {
+          loadedTabs.members = false;
+          memberMessage.textContent = '인터넷 연결을 확인하고 다시 시도해 주세요.';
+        });
+    }
+
+    function renderMembers(members) {
+      memberRowsEl.textContent = '';
+      if (!members.length) {
+        var emptyRow = document.createElement('tr');
+        var emptyCell = makeCell('아직 가입한 회원이 없습니다.', 'empty');
+        emptyCell.colSpan = 5;
+        emptyRow.appendChild(emptyCell);
+        memberRowsEl.appendChild(emptyRow);
+        return;
+      }
+      members.forEach(function (member) {
+        var tr = document.createElement('tr');
+        tr.appendChild(makeCell(member.id, 'num'));
+        tr.appendChild(makeCell(PROVIDER_NAMES[member.provider] || member.provider));
+        var nicknameCell = makeCell(member.nickname || '가입 중', member.nickname ? '' : 'pending');
+        tr.appendChild(nicknameCell);
+        tr.appendChild(makeCell(member.created_at, 'time'));
+        tr.appendChild(makeCell(member.last_login_at, 'time'));
+        memberRowsEl.appendChild(tr);
+      });
     }
 
     // ----- ① 로그인 -----
