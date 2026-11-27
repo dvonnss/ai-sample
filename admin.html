@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<!-- 2026-11-27 rev.1 — 관리자 페이지 처음 만듦 (비밀번호 잠금 · 신청자 목록 · 총 인원 · 수정 팝업 · 삭제 확인 · 서버 /api/admin과 짝) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>rev.1 관리자 페이지 — 신청자 목록·수정·삭제</title>
+<!-- 글꼴: 메인 페이지와 같은 Pretendard -->
+<link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<style>
+  /* ===== 기본 색·글꼴 (메인 페이지와 같은 색) ===== */
+  :root {
+    --lime: #d4f28a;
+    --lime-dark: #b9e05a;
+    --ink: #111111;
+    --ink-soft: #555555;
+    --line: #e6e6e6;
+    --bg-soft: #f6f7f2;
+    --red: #c62828;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    color: var(--ink); background: var(--bg-soft);
+    line-height: 1.5; word-break: keep-all; -webkit-font-smoothing: antialiased;
+  }
+  [hidden] { display: none !important; }
+
+  /* ===== 버튼 ===== */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    font: inherit; font-weight: 700; font-size: 15px;
+    border: 0; border-radius: 8px; cursor: pointer;
+    min-height: 44px; padding: 0 18px;
+    background: var(--lime); color: var(--ink);
+  }
+  .btn:hover { background: var(--lime-dark); }
+  .btn[disabled] { opacity: 0.6; cursor: wait; }
+  .btn-dark { background: var(--ink); color: #fff; }
+  .btn-dark:hover { background: #333; }
+  .btn-line { background: #fff; border: 1px solid #cfcfcf; }
+  .btn-line:hover { background: var(--bg-soft); }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-danger:hover { background: #a61f1f; }
+  .btn-small { min-height: 34px; padding: 0 12px; font-size: 13px; }
+  .btn-block { width: 100%; }
+
+  /* ===== 입력칸 ===== */
+  .form-field { display: grid; gap: 6px; margin-bottom: 14px; }
+  .form-field label { font-size: 14px; font-weight: 700; }
+  .form-field .req { color: var(--red); margin-left: 2px; }
+  .form-field input {
+    width: 100%; height: 48px; padding: 0 14px;
+    font: inherit; font-size: 16px; /* 16px 이상이어야 아이폰에서 화면이 저절로 확대되지 않음 */
+    border: 1px solid #cfcfcf; border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  .form-field input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--lime); }
+  .form-error { min-height: 20px; color: var(--red); font-size: 14px; font-weight: 600; margin: 2px 0 12px; }
+
+  /* ===== ① 잠금 화면 ===== */
+  .lock { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .lock-box {
+    width: 100%; max-width: 380px; background: #fff;
+    border: 1px solid var(--line); border-radius: 16px; padding: 32px 24px 24px;
+  }
+  .badge {
+    display: inline-block; background: var(--lime); color: var(--ink);
+    font-size: 13px; font-weight: 800; padding: 5px 10px; border-radius: 6px; margin-bottom: 12px;
+  }
+  .lock-title { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 20px; }
+
+  /* ===== ② 관리자 화면 ===== */
+  .admin-header { background: var(--ink); color: #fff; }
+  .admin-header .wrap { display: flex; align-items: center; gap: 10px; height: 60px; }
+  .admin-header h1 { font-size: 17px; font-weight: 800; }
+  .admin-header .badge { margin: 0; }
+  .wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+  .admin-main { padding: 24px 0 48px; }
+  .summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .total { font-size: 18px; font-weight: 700; }
+  .total strong { font-size: 28px; font-weight: 800; background: linear-gradient(transparent 60%, var(--lime) 60%); padding: 0 2px; }
+  .page-message { color: var(--red); font-weight: 600; margin-bottom: 12px; min-height: 0; }
+
+  /* 표: 휴대폰에서는 옆으로 밀어서 봄 */
+  .table-box { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 880px; }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { background: var(--bg-soft); font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+  td { word-break: break-all; }
+  td.num, td.time, td.actions { white-space: nowrap; }
+  td.time { color: var(--ink-soft); }
+  .action-buttons { display: flex; gap: 6px; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #fbfcf7; }
+  .empty { text-align: center; color: var(--ink-soft); padding: 40px 14px; }
+
+  /* ===== 팝업 (수정 · 삭제 확인) ===== */
+  .modal { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; }
+  .modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.6); }
+  .modal-dialog {
+    position: relative; width: 100%; max-width: 440px;
+    max-height: calc(100vh - 32px); overflow-y: auto;
+    background: #fff; border-radius: 16px; padding: 28px 22px 22px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+  }
+  .modal-title { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 18px; }
+  .modal-text { font-size: 16px; margin-bottom: 8px; }
+  .modal-text strong { word-break: break-all; }
+  .modal-sub { font-size: 14px; color: var(--ink-soft); margin-bottom: 18px; }
+  .modal-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  body.modal-open { overflow: hidden; }
+</style>
+</head>
+<body>
+
+<!-- ① 잠금 화면: 처음 들어오면 비밀번호 입력칸만 보임 -->
+<section class="lock" id="lock-screen" hidden>
+  <form class="lock-box" id="login-form" novalidate>
+    <span class="badge">관리자</span>
+    <h1 class="lock-title">AI 특강 신청자 관리</h1>
+    <div class="form-field">
+      <label for="admin-password">관리자 비밀번호</label>
+      <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <p class="form-error" id="login-error" role="alert"></p>
+    <button type="submit" class="btn btn-dark btn-block" id="login-submit">들어가기</button>
+  </form>
+</section>
+
+<!-- ② 관리자 화면: 비밀번호가 맞을 때만 보임 -->
+<div id="admin-screen" hidden>
+  <header class="admin-header">
+    <div class="wrap">
+      <span class="badge">관리자</span>
+      <h1>AI 특강 신청자 관리</h1>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <div class="wrap">
+      <!-- 총 신청 인원 -->
+      <div class="summary">
+        <p class="total">총 신청 인원 <strong id="total-count">0</strong>명</p>
+      </div>
+      <p class="page-message" id="page-message" role="alert"></p>
+
+      <!-- 신청자 표 (최근 신청이 맨 위) -->
+      <div class="table-box">
+        <table>
+          <thead>
+            <tr>
+              <th>번호</th><th>이름</th><th>소속</th><th>직위</th>
+              <th>연락처</th><th>이메일</th><th>신청 시간</th><th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="applicant-rows">
+            <tr><td colspan="8" class="empty">불러오는 중…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ③ 수정 팝업 -->
+<div class="modal" id="edit-modal" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <form class="modal-dialog" id="edit-form" role="dialog" aria-modal="true" aria-labelledby="edit-title" novalidate>
+    <h2 class="modal-title" id="edit-title">신청자 정보 수정</h2>
+    <div class="form-field">
+      <label for="edit-name">이름<span class="req">*</span></label>
+      <input id="edit-name" name="name" type="text" maxlength="50" required>
+    </div>
+    <div class="form-field">
+      <label for="edit-company">소속</label>
+      <input id="edit-company" name="company" type="text" maxlength="100">
+    </div>
+    <div class="form-field">
+      <label for="edit-position">직위</label>
+      <input id="edit-position" name="position" type="text" maxlength="50">
+    </div>
+    <div class="form-field">
+      <label for="edit-phone">연락처<span class="req">*</span></label>
+      <input id="edit-phone" name="phone" type="tel" inputmode="tel" maxlength="20" required>
+    </div>
+    <div class="form-field">
+      <label for="edit-email">이메일<span class="req">*</span></label>
+      <input id="edit-email" name="email" type="email" inputmode="email" maxlength="254" required>
+    </div>
+    <p class="form-error" id="edit-error" role="alert"></p>
+    <div class="modal-buttons">
+      <button type="button" class="btn btn-line" data-close-modal>취소</button>
+      <button type="submit" class="btn" id="edit-submit">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- ④ 삭제 확인 팝업 -->
+<div class="modal" id="delete-modal" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title">
+    <h2 class="modal-title" id="delete-title">정말 삭제할까요?</h2>
+    <p class="modal-text"><strong id="delete-target"></strong></p>
+    <p class="modal-sub">삭제하면 되돌릴 수 없습니다.</p>
+    <p class="form-error" id="delete-error" role="alert"></p>
+    <div class="modal-buttons">
+      <button type="button" class="btn btn-line" data-close-modal>취소</button>
+      <button type="button" class="btn btn-danger" id="delete-submit">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- 관리자 화면 동작 -->
+<script>
+  (function () {
+    var API_URL = '/api/admin';
+    var TOKEN_KEY = 'adminToken';  // 탭을 닫으면 지워지는 저장소(sessionStorage)에 입장권 보관
+    var EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    var lockScreen = document.getElementById('lock-screen');
+    var adminScreen = document.getElementById('admin-screen');
+    var loginForm = document.getElementById('login-form');
+    var loginError = document.getElementById('login-error');
+    var loginSubmit = document.getElementById('login-submit');
+    var rowsEl = document.getElementById('applicant-rows');
+    var totalEl = document.getElementById('total-count');
+    var pageMessage = document.getElementById('page-message');
+    var editModal = document.getElementById('edit-modal');
+    var editForm = document.getElementById('edit-form');
+    var editError = document.getElementById('edit-error');
+    var editSubmit = document.getElementById('edit-submit');
+    var deleteModal = document.getElementById('delete-modal');
+    var deleteTarget = document.getElementById('delete-target');
+    var deleteError = document.getElementById('delete-error');
+    var deleteSubmit = document.getElementById('delete-submit');
+
+    var applicants = [];     // 지금 화면에 보이는 신청자 목록
+    var editingId = null;    // 수정 중인 신청자 번호
+    var deletingId = null;   // 삭제하려는 신청자 번호
+    var lastOpener = null;   // 팝업을 연 버튼 (닫으면 그 버튼으로 돌아감)
+    var isBusy = false;      // 저장·삭제 중 중복 클릭 방지
+
+    // ----- 입장권 보관 (저장소를 못 쓰는 브라우저면 메모리에만) -----
+    var memoryToken = '';
+    function getToken() {
+      try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return memoryToken; }
+    }
+    function setToken(token) {
+      memoryToken = token;
+      try { sessionStorage.setItem(TOKEN_KEY, token); } catch (e) { /* 메모리만 사용 */ }
+    }
+    function clearToken() {
+      memoryToken = '';
+      try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* 무시 */ }
+    }
+
+    // ----- 서버에 요청 보내기 (답은 { status, result }) -----
+    function callApi(method, body) {
+      var headers = { 'Content-Type': 'application/json' };
+      var token = getToken();
+      if (token) headers.Authorization = 'Bearer ' + token;
+      var options = { method: method, headers: headers };
+      if (body) options.body = JSON.stringify(body);
+      return fetch(API_URL, options).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (result) {
+          return { status: response.status, result: result };
+        });
+      });
+    }
+
+    // 입장권이 만료되었거나 틀리면 잠금 화면으로
+    function handleUnauthorized() {
+      clearToken();
+      closeAllModals();
+      showLock('다시 로그인해 주세요.');
+    }
+
+    // ----- 화면 전환 -----
+    function showLock(message) {
+      adminScreen.hidden = true;
+      lockScreen.hidden = false;
+      loginError.textContent = message || '';
+      loginForm.elements.password.value = '';
+      loginForm.elements.password.focus();
+    }
+    function showAdmin() {
+      lockScreen.hidden = true;
+      adminScreen.hidden = false;
+      loadApplicants();
+    }
+
+    // ----- ① 로그인 -----
+    loginForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (isBusy) return;
+      var password = loginForm.elements.password.value;
+      if (!password) { loginError.textContent = '비밀번호를 입력해 주세요.'; return; }
+
+      isBusy = true;
+      loginSubmit.disabled = true;
+      loginError.textContent = '';
+      callApi('POST', { password: password })
+        .then(function (res) {
+          if (res.status === 200 && res.result.ok && res.result.token) {
+            setToken(res.result.token);
+            loginForm.elements.password.value = '';
+            showAdmin();
+          } else if (res.status === 401) {
+            loginError.textContent = '비밀번호가 맞지 않습니다';
+            loginForm.elements.password.select();
+          } else {
+            loginError.textContent = '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+          }
+        })
+        .catch(function () { loginError.textContent = '인터넷 연결을 확인하고 다시 시도해 주세요.'; })
+        .then(function () { isBusy = false; loginSubmit.disabled = false; });
+    });
+
+    // ----- ② 목록 불러오기 · 그리기 -----
+    function loadApplicants() {
+      pageMessage.textContent = '';
+      callApi('GET')
+        .then(function (res) {
+          if (res.status === 401) return handleUnauthorized();
+          if (res.status !== 200 || !res.result.ok) {
+            pageMessage.textContent = '목록을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.';
+            return;
+          }
+          applicants = Array.isArray(res.result.applicants) ? res.result.applicants : [];
+          renderTotal(res.result.total || 0);
+          renderRows();
+        })
+        .catch(function () { pageMessage.textContent = '인터넷 연결을 확인하고 새로고침해 주세요.'; });
+    }
+
+    function renderTotal(total) {
+      totalEl.textContent = String(total);
+    }
+
+    // 칸 하나 만들기 (신청자가 입력한 글자는 글자로만 넣음 — 코드로 실행되지 않음)
+    function makeCell(text, className) {
+      var td = document.createElement('td');
+      if (className) td.className = className;
+      td.textContent = text === '' || text == null ? '-' : String(text);
+      return td;
+    }
+
+    function makeButton(label, className, onClick) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener('click', onClick);
+      return button;
+    }
+
+    function renderRows() {
+      rowsEl.textContent = '';
+      if (!applicants.length) {
+        var emptyRow = document.createElement('tr');
+        var emptyCell = makeCell('아직 신청자가 없습니다.', 'empty');
+        emptyCell.colSpan = 8;
+        emptyRow.appendChild(emptyCell);
+        rowsEl.appendChild(emptyRow);
+        return;
+      }
+      applicants.forEach(function (person) {
+        var tr = document.createElement('tr');
+        tr.appendChild(makeCell(person.id, 'num'));
+        tr.appendChild(makeCell(person.name));
+        tr.appendChild(makeCell(person.company));
+        tr.appendChild(makeCell(person.position));
+        tr.appendChild(makeCell(person.phone));
+        tr.appendChild(makeCell(person.email));
+        tr.appendChild(makeCell(person.created_at, 'time'));
+        var actions = document.createElement('td');
+        actions.className = 'actions';
+        var buttonBox = document.createElement('div');
+        buttonBox.className = 'action-buttons';
+        buttonBox.appendChild(makeButton('수정', 'btn btn-small btn-line', function (e) { openEdit(person.id, e.currentTarget); }));
+        buttonBox.appendChild(makeButton('삭제', 'btn btn-small btn-danger', function (e) { openDelete(person.id, e.currentTarget); }));
+        actions.appendChild(buttonBox);
+        tr.appendChild(actions);
+        rowsEl.appendChild(tr);
+      });
+    }
+
+    function findApplicant(id) {
+      for (var i = 0; i < applicants.length; i++) if (applicants[i].id === id) return applicants[i];
+      return null;
+    }
+
+    // ----- 팝업 열고 닫기 -----
+    function openModal(modal, opener) {
+      lastOpener = opener || null;
+      modal.hidden = false;
+      document.body.classList.add('modal-open');
+    }
+    function closeAllModals() {
+      editModal.hidden = true;
+      deleteModal.hidden = true;
+      document.body.classList.remove('modal-open');
+      editingId = null;
+      deletingId = null;
+    }
+    function closeModals() {
+      if (isBusy) return;
+      closeAllModals();
+      if (lastOpener && document.body.contains(lastOpener)) lastOpener.focus();
+    }
+    var closeButtons = document.querySelectorAll('[data-close-modal]');
+    for (var i = 0; i < closeButtons.length; i++) closeButtons[i].addEventListener('click', closeModals);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && (!editModal.hidden || !deleteModal.hidden)) closeModals();
+    });
+
+    // ----- ③ 수정 -----
+    function openEdit(id, opener) {
+      var person = findApplicant(id);
+      if (!person) return;
+      editingId = id;
+      editError.textContent = '';
+      editForm.elements.name.value = person.name || '';
+      editForm.elements.company.value = person.company || '';
+      editForm.elements.position.value = person.position || '';
+      editForm.elements.phone.value = person.phone || '';
+      editForm.elements.email.value = person.email || '';
+      openModal(editModal, opener);
+      editForm.elements.name.focus();
+    }
+
+    // 화면에서 먼저 검사 (서버에서도 한 번 더 검사함)
+    function validateEdit(data) {
+      if (!data.name) return '이름을 입력해 주세요.';
+      if (!data.phone) return '연락처를 입력해 주세요.';
+      var digits = data.phone.replace(/[^0-9]/g, '');
+      if (!/^[0-9\-\s+()]+$/.test(data.phone) || digits.length < 9 || digits.length > 13) return '연락처를 숫자로 정확히 입력해 주세요.';
+      if (!data.email) return '이메일을 입력해 주세요.';
+      if (!EMAIL_RULE.test(data.email)) return '이메일 형식을 확인해 주세요.';
+      return null;
+    }
+
+    editForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (isBusy || editingId === null) return;
+      var data = {
+        id: editingId,
+        name: editForm.elements.name.value.trim(),
+        company: editForm.elements.company.value.trim(),
+        position: editForm.elements.position.value.trim(),
+        phone: editForm.elements.phone.value.trim(),
+        email: editForm.elements.email.value.trim()
+      };
+      var problem = validateEdit(data);
+      if (problem) { editError.textContent = problem; return; }
+
+      isBusy = true;
+      editSubmit.disabled = true;
+      editSubmit.textContent = '저장 중…';
+      editError.textContent = '';
+      callApi('PUT', data)
+        .then(function (res) {
+          isBusy = false;
+          if (res.status === 401) return handleUnauthorized();
+          if (res.status === 200 && res.result.ok && res.result.applicant) {
+            // 표에서 그 줄만 새 값으로 바꿈
+            for (var k = 0; k < applicants.length; k++) {
+              if (applicants[k].id === res.result.applicant.id) applicants[k] = res.result.applicant;
+            }
+            renderRows();
+            closeModals();
+          } else if (res.status === 404) {
+            closeModals();
+            pageMessage.textContent = '이미 삭제된 신청자입니다.';
+            loadApplicants();
+          } else if (res.result && res.result.message) {
+            editError.textContent = res.result.message;
+          } else {
+            editError.textContent = '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+          }
+        })
+        .catch(function () { isBusy = false; editError.textContent = '인터넷 연결을 확인하고 다시 시도해 주세요.'; })
+        .then(function () { editSubmit.disabled = false; editSubmit.textContent = '저장'; });
+    });
+
+    // ----- ④ 삭제 -----
+    function openDelete(id, opener) {
+      var person = findApplicant(id);
+      if (!person) return;
+      deletingId = id;
+      deleteError.textContent = '';
+      deleteTarget.textContent = person.name + ' (' + person.email + ')';
+      openModal(deleteModal, opener);
+      deleteSubmit.focus();
+    }
+
+    deleteSubmit.addEventListener('click', function () {
+      if (isBusy || deletingId === null) return;
+      var id = deletingId;
+      isBusy = true;
+      deleteSubmit.disabled = true;
+      deleteSubmit.textContent = '삭제 중…';
+      deleteError.textContent = '';
+      callApi('DELETE', { id: id })
+        .then(function (res) {
+          isBusy = false;
+          if (res.status === 401) return handleUnauthorized();
+          if ((res.status === 200 && res.result.ok) || res.status === 404) {
+            // 목록과 총 인원을 서버에서 다시 받아 정확하게 맞춤
+            closeModals();
+            loadApplicants();
+          } else {
+            deleteError.textContent = '삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+          }
+        })
+        .catch(function () { isBusy = false; deleteError.textContent = '인터넷 연결을 확인하고 다시 시도해 주세요.'; })
+        .then(function () { deleteSubmit.disabled = false; deleteSubmit.textContent = '삭제'; });
+    });
+
+    // ----- 시작: 이 탭에서 이미 로그인했으면 바로 목록, 아니면 잠금 화면 -----
+    if (getToken()) showAdmin();
+    else showLock('');
+  })();
+</script>
+
+</body>
+</html>
