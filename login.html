@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- 2026-11-27 rev.1 — login.html 처음 만듦 (제목 "로그인" · [카카오로 로그인] · 안내 문구: 이미 가입된 회원/취소/오류 · 네이버·구글 버튼은 나중에 social-list 안에 추가) -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>rev.1 로그인 — 카카오</title>
+<link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<style>
+  /* ===== 기본 색·글꼴 (index.html과 같은 색) ===== */
+  :root {
+    --lime: #d4f28a;
+    --lime-dark: #b9e05a;
+    --ink: #111111;
+    --ink-soft: #555555;
+    --line: #e6e6e6;
+    --bg-soft: #f6f7f2;
+    --red: #c62828;
+    --kakao: #FEE500;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    color: var(--ink); background: var(--bg-soft);
+    line-height: 1.5; word-break: keep-all; -webkit-font-smoothing: antialiased;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  [hidden] { display: none !important; }
+
+  /* ===== 헤더 (index.html과 같은 로고) ===== */
+  .site-header { background: #fff; border-bottom: 1px solid var(--line); }
+  .site-header .wrap { display: flex; align-items: center; height: 60px; }
+  .wrap { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  .logo { position: relative; display: block; width: 109px; height: 32px; }
+  .logo-img { position: absolute; inset: 0; background: #fff url('images/hoseo_logo.png') no-repeat center / contain; }
+  .logo-name { position: absolute; inset: 0; display: grid; place-items: center; background: #d9d9d9; color: #777; font-size: 10px; border-radius: 4px; }
+
+  /* ===== 가운데 카드 ===== */
+  .auth { flex: 1; display: grid; place-items: center; padding: 40px 20px 64px; }
+  .auth-box {
+    width: 100%; max-width: 400px; background: #fff;
+    border: 1px solid var(--line); border-radius: 16px; padding: 36px 24px 28px;
+  }
+  .kicker {
+    display: inline-block; background: var(--lime); color: var(--ink);
+    font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 6px; margin-bottom: 14px;
+  }
+  .auth-title { font-size: 28px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.3; margin-bottom: 8px; }
+  .auth-sub { font-size: 15px; color: var(--ink-soft); margin-bottom: 24px; }
+  .notice {
+    border-radius: 8px; padding: 12px 14px; margin-bottom: 18px;
+    font-size: 15px; font-weight: 700; background: #fdecec; color: var(--red);
+  }
+  .notice.is-info { background: #eef7dc; color: #2f5a12; }
+
+  /* 로그인 버튼 묶음 — 나중에 네이버·구글 버튼을 이 안에 아래로 추가 */
+  .social-list { display: grid; gap: 10px; }
+  .social-btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    height: 52px; border-radius: 8px; text-decoration: none;
+    font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; border: 0;
+  }
+  .social-kakao { background: var(--kakao); color: rgba(0,0,0,0.85); }
+  .social-kakao:hover { filter: brightness(0.96); }
+  .social-kakao svg { width: 20px; height: 20px; flex: none; }
+
+  .auth-foot { margin-top: 22px; text-align: center; font-size: 14px; color: var(--ink-soft); }
+  .auth-foot a { color: var(--ink); font-weight: 700; }
+
+  /* ===== 입력칸 · 버튼 (닉네임 화면) ===== */
+  .form-field { display: grid; gap: 6px; margin-bottom: 8px; }
+  .form-field label { font-size: 14px; font-weight: 700; }
+  .form-field input {
+    width: 100%; height: 50px; padding: 0 14px;
+    font: inherit; font-size: 16px; /* 16px 이상이어야 아이폰에서 화면이 저절로 확대되지 않음 */
+    border: 1px solid #cfcfcf; border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  .form-field input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--lime); }
+  .form-hint { font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; }
+  .form-error { min-height: 22px; color: var(--red); font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; width: 100%;
+    height: 52px; border: 0; border-radius: 8px; cursor: pointer;
+    font: inherit; font-size: 16px; font-weight: 700;
+    background: var(--lime); color: var(--ink);
+  }
+  .btn:hover { background: var(--lime-dark); }
+  .btn[disabled] { opacity: 0.6; cursor: wait; }
+</style>
+</head>
+<body>
+
+<!-- 헤더: 로고를 누르면 홈 -->
+<header class="site-header">
+  <div class="wrap">
+    <a class="logo" href="./" aria-label="호서대학교 홈으로">
+      <span class="logo-name">hoseo_logo.png</span>
+      <span class="logo-img"></span>
+    </a>
+  </div>
+</header>
+
+<main class="auth">
+  <section class="auth-box">
+    <span class="kicker">호서대학교 × 일잘러랩 AI 특강</span>
+    <h1 class="auth-title">로그인</h1>
+    <p class="auth-sub">카카오 계정으로 간편하게 로그인하세요.</p>
+
+    <!-- 안내 문구 (주소의 msg 값에 따라 정해진 문장만 보여 줌) -->
+    <p class="notice" id="notice" role="alert" hidden></p>
+
+    <!-- 로그인 버튼 묶음: 네이버·구글 버튼은 카카오 버튼 아래에 같은 모양으로 추가 -->
+    <div class="social-list">
+      <a class="social-btn social-kakao" href="/api/kakao/login?mode=login">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#000" d="M12 3C6.48 3 2 6.48 2 10.78c0 2.78 1.86 5.22 4.66 6.6l-.95 3.48c-.08.3.26.54.52.37l4.15-2.74c.53.07 1.07.11 1.62.11 5.52 0 10-3.48 10-7.78S17.52 3 12 3z"/></svg>
+        <span>카카오로 로그인</span>
+      </a>
+      <!-- (나중에) 네이버 버튼 자리 -->
+      <!-- (나중에) 구글 버튼 자리 -->
+    </div>
+
+    <p class="auth-foot">아직 회원이 아니신가요? <a href="signup.html">회원가입</a></p>
+  </section>
+</main>
+
+<!-- 안내 문구 표시 -->
+<script>
+  (function () {
+    var MESSAGES = {
+      already: { text: '이미 가입된 회원입니다. 로그인되었습니다.', info: true, goHome: true },
+      cancel: { text: '카카오 확인이 취소되었습니다.' },
+      expired: { text: '시간이 지났습니다. 다시 시도해 주세요.' },
+      error: { text: '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+    };
+    var notice = document.getElementById('notice');
+    var key = '';
+    try { key = new URLSearchParams(location.search).get('msg') || ''; } catch (e) { key = ''; }
+    var message = Object.prototype.hasOwnProperty.call(MESSAGES, key) ? MESSAGES[key] : null;
+    if (!notice || !message) return;
+    notice.textContent = message.text;
+    if (message.info) notice.classList.add('is-info');
+    notice.hidden = false;
+    // 이미 가입된 회원은 잠깐 보여 준 뒤 홈으로
+    if (message.goHome) setTimeout(function () { location.href = './'; }, 1800);
+  })();
+</script>
+
+</body>
+</html>
