@@ -1,4 +1,5 @@
-/* 2026-11-27 rev.1 — functions/api/admin.js (관리자 API 처음 만듦 · admin.html rev.1과 짝)
+/* 2026-11-27 rev.2 — functions/api/admin.js (회원 목록 요청 추가: GET /api/admin?type=members · admin.html rev.2와 짝)
+ * 2026-11-27 rev.1 — 관리자 API 처음 만듦 (admin.html rev.1과 짝)
  *
  * 하는 일: 관리자 로그인 · 신청자 목록 · 수정 · 삭제
  * 주소: /api/admin   (Cloudflare Pages가 functions 폴더를 보고 자동으로 만들어 줌)
@@ -8,7 +9,8 @@
  *
  * 요청 방법:
  *   POST   /api/admin  { password }                  → 로그인, 입장권(token) 발급
- *   GET    /api/admin                                → 목록 + 총 인원       (입장권 필요)
+ *   GET    /api/admin                                → 신청자 목록 + 총 인원 (입장권 필요)
+ *   GET    /api/admin?type=members                   → 회원 목록 + 총 회원 수 (입장권 필요 · rev.2)
  *   PUT    /api/admin  { id, name, company, position, phone, email } → 수정 (입장권 필요)
  *   DELETE /api/admin  { id }                        → 삭제                (입장권 필요)
  *   입장권은 요청 머리글 "Authorization: Bearer <token>" 으로 보냄
@@ -173,6 +175,26 @@ async function handleList(env) {
   return jsonResponse(200, { ok: true, total, applicants: rows });
 }
 
+// rev.2: 회원 목록 — 화면에 필요한 칸만 보냄 (카카오 회원번호·이메일·입장권은 보내지 않음)
+async function handleMemberList(env) {
+  const [countResult, listResult] = await env.DB.batch([
+    env.DB.prepare('SELECT COUNT(*) AS total FROM members'),
+    env.DB.prepare(
+      `SELECT id, provider, nickname, created_at, last_login_at
+       FROM members ORDER BY id DESC LIMIT ?1`
+    ).bind(LIST_LIMIT),
+  ]);
+  const total = (countResult.results && countResult.results[0] && countResult.results[0].total) || 0;
+  const members = (listResult.results || []).map((row) => ({
+    id: row.id,
+    provider: row.provider,
+    nickname: row.nickname || '',
+    created_at: row.created_at,
+    last_login_at: row.last_login_at || '',
+  }));
+  return jsonResponse(200, { ok: true, total, members });
+}
+
 async function handleUpdate(request, env) {
   const body = await readJsonBody(request);
   if (!body) return jsonResponse(400, { ok: false, message: '잘못된 요청입니다.' });
@@ -248,7 +270,10 @@ export async function onRequest({ request, env }) {
     if (!(await isValidToken(secret, readBearerToken(request)))) {
       return jsonResponse(401, { ok: false, error: 'unauthorized' });
     }
-    if (method === 'GET') return await handleList(env);
+    if (method === 'GET') {
+      const type = new URL(request.url).searchParams.get('type');
+      return type === 'members' ? await handleMemberList(env) : await handleList(env);
+    }
     if (method === 'PUT') return await handleUpdate(request, env);
     if (method === 'DELETE') return await handleDelete(request, env);
     return jsonResponse(405, { ok: false });
