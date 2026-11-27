@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- 2026-11-27 rev.13 — 헤더 메뉴만 수정: 로그인 전 [가입](연두) [로그인](숲색) · 로그인 후 "○○님" + [로그아웃] · 카카오 로그인 후 서버가 남긴 1분짜리 쿠키(login_nickname)를 읽어 닉네임을 브라우저(localStorage)에 기억 · [로그아웃]은 기억한 닉네임만 지움 -->
+<!-- 2026-11-26 rev.12 — 헤더 오른쪽 버튼: "신청하기" → "로그인" · 배경 진한 숲색(#1f3d2b) + 연두 글자 · 누르면 아직 아무 반응 없음 (신청 팝업 연결 해제) -->
 <!-- 2026-11-19 rev.11 — 신청 버튼 4개(헤더·① 첫 화면·⑦ 참가비·⑨ 마지막)를 누르면 신청 팝업이 열림 · 이름/연락처/이메일(필수)·소속/직위 입력 → D1(applicants)에 저장(/api/apply) → 같은 팝업에 "신청이 완료되었습니다"와 신청 정보 + [닫기] · 헤더·첫 화면 버튼의 토스트 연결은 해제(토스트 코드는 남겨 둠) -->
 <!-- 2026-11-19 rev.10 — 신청 완료 알림(토스트): 위치를 화면 아래 → 화면 한가운데로 · 배경색을 검정 → 와인색(#7b1e3a)으로 (글자 색 연두는 그대로) -->
 <!-- 2026-11-19 rev.9 — 헤더 [신청하기] · ① 첫 화면 [지금 신청하기]를 누르면 "신청이 완료되었습니다!" 알림(토스트)이 화면 아래 가운데에 2.5초 동안 뜸 (화면 알림만, 신청 내용 저장 없음) -->
@@ -14,7 +16,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rev.11 AI 특강 신청 페이지 — 신청 팝업 · DB 저장</title>
+<title>rev.13 AI 특강 신청 페이지 — 카카오 가입·로그인 메뉴</title>
 <meta name="description" content="호서대학교 × 일잘러랩 AI 특강 — 퇴근이 빨라지는 AI 업무 활용법">
 <!-- rev.3: Pretendard 글꼴 (화면에 쓰인 글자 묶음만 내려받아 가볍게) -->
 <link rel="stylesheet" href="fonts/pretendard/pretendardvariable-dynamic-subset.css">
@@ -94,6 +96,25 @@
   .logo .photo-img { background-size: contain; background-repeat: no-repeat; background-color: #fff; }
   .site-header .btn { padding: 10px 16px; min-height: 40px; font-size: 14px; }
   .site-header .btn::before { width: 18px; height: 18px; font-size: 13px; }
+  /* rev.12: 헤더 로그인 버튼 — 진한 숲색 바탕 + 연두 글자·아이콘 */
+  .site-header .btn-login { background: #1f3d2b; color: var(--lime); }
+  .site-header .btn-login::before { background: var(--lime); color: #1f3d2b; }
+  .site-header .btn-login:hover { background: #2c5a3f; }
+  /* rev.13: 헤더 메뉴 ([가입] [로그인] 또는 "○○님" [로그아웃]) */
+  .site-header a.btn { text-decoration: none; }
+  .header-menu { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .header-menu[hidden] { display: none; }
+  .member-name {
+    font-size: 14px; font-weight: 700; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px;
+  }
+  .site-header .btn-logout { background: #fff; color: var(--ink); border: 1px solid #cfcfcf; }
+  .site-header .btn-logout::before { content: none; }
+  .site-header .btn-logout:hover { background: var(--bg-soft); }
+  @media (max-width: 380px) {
+    .site-header .btn { padding: 10px 12px; }
+    .site-header .btn::before { display: none; }
+  }
 
   /* ===== ① 첫 화면 ===== */
   .hero { position: relative; padding: 0; color: #fff; }
@@ -336,7 +357,16 @@
       <span class="photo-name">hoseo_logo.png</span>
       <span class="photo-img" style="background-image:url('images/hoseo_logo.png')"></span>
     </div>
-    <button type="button" class="btn" data-open-apply>신청하기</button><!-- rev.11: 누르면 신청 팝업 -->
+    <!-- rev.13: 헤더 메뉴 — 로그인 전 -->
+    <nav class="header-menu" id="menu-guest" aria-label="회원 메뉴">
+      <a class="btn" href="signup.html">가입</a>
+      <a class="btn btn-login" href="login.html">로그인</a>
+    </nav>
+    <!-- rev.13: 헤더 메뉴 — 로그인 후 (닉네임은 글자로만 넣음) -->
+    <div class="header-menu" id="menu-member" hidden>
+      <span class="member-name"><span id="member-nickname"></span>님</span>
+      <button type="button" class="btn btn-logout" id="logout-button">로그아웃</button>
+    </div>
   </div>
 </header>
 
@@ -542,6 +572,61 @@
     <p class="copyright">© 2026 일잘러랩</p>
   </div>
 </footer>
+
+<!-- rev.13: 헤더 메뉴 동작 (로그인 상태 표시 · 로그아웃) -->
+<script>
+  (function () {
+    var STORAGE_KEY = 'memberNickname';
+    var COOKIE_NAME = 'login_nickname';
+    var guestMenu = document.getElementById('menu-guest');
+    var memberMenu = document.getElementById('menu-member');
+    var nicknameEl = document.getElementById('member-nickname');
+    var logoutButton = document.getElementById('logout-button');
+    if (!guestMenu || !memberMenu || !nicknameEl || !logoutButton) return;
+
+    // 브라우저 저장소 (막혀 있는 브라우저도 있어서 try/catch)
+    function readStored() { try { return localStorage.getItem(STORAGE_KEY) || ''; } catch (e) { return ''; } }
+    function writeStored(value) { try { localStorage.setItem(STORAGE_KEY, value); } catch (e) { /* 무시 */ } }
+    function removeStored() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* 무시 */ } }
+
+    // 카카오 로그인 직후 서버가 남긴 쿠키를 읽어 저장소로 옮기고, 쿠키는 바로 지움
+    function takeLoginCookie() {
+      var parts = document.cookie ? document.cookie.split('; ') : [];
+      for (var i = 0; i < parts.length; i++) {
+        var eq = parts[i].indexOf('=');
+        if (parts[i].slice(0, eq) !== COOKIE_NAME) continue;
+        var value = '';
+        try { value = decodeURIComponent(parts[i].slice(eq + 1)); } catch (e) { value = ''; }
+        document.cookie = COOKIE_NAME + '=; Max-Age=0; Path=/; Secure; SameSite=Lax';
+        return value;
+      }
+      return '';
+    }
+
+    function render() {
+      var nickname = readStored();
+      if (nickname) {
+        nicknameEl.textContent = nickname;
+        guestMenu.hidden = true;
+        memberMenu.hidden = false;
+      } else {
+        nicknameEl.textContent = '';
+        memberMenu.hidden = true;
+        guestMenu.hidden = false;
+      }
+    }
+
+    var fromLogin = takeLoginCookie();
+    if (fromLogin) writeStored(fromLogin);
+    render();
+
+    // 로그아웃: 브라우저에 기억한 닉네임만 지움
+    logoutButton.addEventListener('click', function () {
+      removeStored();
+      render();
+    });
+  })();
+</script>
 
 <!-- rev.11: 신청 팝업 — 평소에는 숨어 있다가 신청 버튼을 누르면 열림 -->
 <div class="modal" id="apply-modal" hidden>
